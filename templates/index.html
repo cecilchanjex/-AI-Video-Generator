@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+
+{% block title %}AI Video Generator - Create Amazing Videos from Text{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Main Generator Panel -->
+    <div class="col-lg-8">
+        <div class="card shadow-lg border-0">
+            <div class="card-header bg-gradient-primary text-white">
+                <h4 class="mb-0">
+                    <i class="fas fa-magic me-2"></i>
+                    Text to Video AI Generator
+                </h4>
+            </div>
+            <div class="card-body">
+                <!-- Subscription Status -->
+                <div class="subscription-status mb-4">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <h6 class="mb-1">Subscription Status</h6>
+                            <span class="badge bg-{{ 'success' if user.is_subscribed else 'warning' }}">
+                                <i class="fas fa-{{ 'check-circle' if user.is_subscribed else 'exclamation-triangle' }} me-1"></i>
+                                {{ 'Premium Subscriber' if user.is_subscribed else 'Free User' }}
+                            </span>
+                        </div>
+                        {% if not user.is_subscribed %}
+                        <button class="btn btn-danger btn-sm" onclick="showSubscriptionModal()">
+                            <i class="fab fa-youtube me-1"></i>
+                            Subscribe for Premium
+                        </button>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Feature Limits -->
+                    <div class="feature-limits mt-3">
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <div class="feature-box">
+                                    <i class="fas fa-clock text-primary"></i>
+                                    <div class="feature-text">
+                                        <strong>{{ '2 minutes' if user.is_subscribed else '30 seconds' }}</strong>
+                                        <small class="d-block text-muted">Max Duration</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="feature-box">
+                                    <i class="fas fa-tachometer-alt text-success"></i>
+                                    <div class="feature-text">
+                                        <strong>{{ '60 FPS' if user.is_subscribed else '30 FPS' }}</strong>
+                                        <small class="d-block text-muted">Frame Rate</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="feature-box">
+                                    <i class="fas fa-film text-info"></i>
+                                    <div class="feature-text">
+                                        <strong>{{ '720p+' if user.is_subscribed else '480p' }}</strong>
+                                        <small class="d-block text-muted">Quality</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Video Generation Form -->
+                <form id="videoForm">
+                    <div class="mb-3">
+                        <label for="prompt" class="form-label">
+                            <i class="fas fa-pen-fancy me-1"></i>
+                            Video Description
+                        </label>
+                        <textarea class="form-control" id="prompt" name="prompt" rows="4" 
+                                  placeholder="Describe the video you want to generate... Be creative and detailed!"
+                                  required></textarea>
+                        <div class="form-text">
+                            <i class="fas fa-lightbulb text-warning"></i>
+                            Example: "A serene sunset over a calm ocean with gentle waves"
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label for="duration" class="form-label">
+                                <i class="fas fa-clock me-1"></i>
+                                Duration (seconds)
+                            </label>
+                            <select class="form-select" id="duration" name="duration" required>
+                                <option value="10">10 seconds</option>
+                                <option value="15">15 seconds</option>
+                                <option value="30" selected>30 seconds</option>
+                                {% if user.is_subscribed %}
+                                <option value="60">1 minute</option>
+                                <option value="90">1.5 minutes</option>
+                                <option value="120">2 minutes</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="fps" class="form-label">
+                                <i class="fas fa-tachometer-alt me-1"></i>
+                                Frame Rate
+                            </label>
+                            <select class="form-select" id="fps" name="fps" required>
+                                <option value="24">24 FPS</option>
+                                <option value="30" selected>30 FPS</option>
+                                {% if user.is_subscribed %}
+                                <option value="60">60 FPS</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="quality" class="form-label">
+                                <i class="fas fa-film me-1"></i>
+                                Quality
+                            </label>
+                            <select class="form-select" id="quality" name="quality" required>
+                                <option value="480p" selected>480p</option>
+                                {% if user.is_subscribed %}
+                                <option value="720p">720p</option>
+                                <option value="1080p">1080p</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        <button type="submit" class="btn btn-primary btn-lg w-100" id="generateBtn">
+                            <i class="fas fa-magic me-2"></i>
+                            Generate Video
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Progress Section -->
+                <div id="progressSection" class="mt-4" style="display: none;">
+                    <h6>
+                        <i class="fas fa-cog fa-spin me-2"></i>
+                        Generating Your Video...
+                    </h6>
+                    <div class="progress mb-3" style="height: 25px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                             id="progressBar" role="progressbar" style="width: 0%">
+                            0%
+                        </div>
+                    </div>
+                    <p class="text-muted mb-0" id="progressMessage">Initializing...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="col-lg-4">
+        <!-- Recent Videos -->
+        <div class="card shadow border-0">
+            <div class="card-header bg-secondary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-history me-2"></i>
+                    Recent Videos
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if videos %}
+                    {% for video in videos %}
+                    <div class="video-item mb-3 p-3 border rounded">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="mb-1">{{ video.prompt[:50] }}{% if video.prompt|length > 50 %}...{% endif %}</h6>
+                                <small class="text-muted">
+                                    {{ video.duration }}s • {{ video.fps }}fps • {{ video.quality }}
+                                </small>
+                                <div class="mt-1">
+                                    {% if video.status == 'completed' %}
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-check me-1"></i>Completed
+                                        </span>
+                                    {% elif video.status == 'generating' %}
+                                        <span class="badge bg-primary">
+                                            <i class="fas fa-cog fa-spin me-1"></i>Generating ({{ video.progress }}%)
+                                        </span>
+                                    {% elif video.status == 'failed' %}
+                                        <span class="badge bg-danger">
+                                            <i class="fas fa-times me-1"></i>Failed
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-warning">
+                                            <i class="fas fa-clock me-1"></i>Pending
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% if video.status == 'completed' %}
+                            <a href="{{ url_for('download_video', video_id=video.id) }}" 
+                               class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-download"></i>
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="fas fa-video fa-3x mb-3"></i>
+                        <p>No videos generated yet.<br>Create your first video above!</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- YouTube Channel Promotion -->
+        <div class="card shadow border-0 mt-4">
+            <div class="card-body text-center">
+                <div class="youtube-promo">
+                    <i class="fab fa-youtube text-danger fa-3x mb-3"></i>
+                    <h5>Unlock Premium Features!</h5>
+                    <p class="text-muted">Subscribe to our YouTube channel to get:</p>
+                    <ul class="list-unstyled text-start">
+                        <li><i class="fas fa-check text-success me-2"></i>Up to 2-minute videos</li>
+                        <li><i class="fas fa-check text-success me-2"></i>60 FPS frame rate</li>
+                        <li><i class="fas fa-check text-success me-2"></i>720p+ quality</li>
+                        <li><i class="fas fa-check text-success me-2"></i>Priority processing</li>
+                    </ul>
+                    <a href="https://www.youtube.com/@mortviews12" target="_blank" 
+                       class="btn btn-danger btn-sm">
+                        <i class="fab fa-youtube me-1"></i>
+                        Subscribe Now
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Subscription Modal -->
+<div class="modal fade" id="subscriptionModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fab fa-youtube text-danger me-2"></i>
+                    Verify YouTube Subscription
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>To unlock premium features, please:</p>
+                <ol>
+                    <li>Subscribe to our YouTube channel: 
+                        <a href="https://www.youtube.com/@mortviews12" target="_blank">@mortviews12</a>
+                    </li>
+                    <li>Enter your YouTube channel URL below to verify</li>
+                </ol>
+                
+                <form id="subscriptionForm">
+                    <div class="mb-3">
+                        <label for="channelUrl" class="form-label">Your YouTube Channel URL</label>
+                        <input type="url" class="form-control" id="channelUrl" 
+                               placeholder="https://www.youtube.com/@yourusername" required>
+                        <div class="form-text">
+                            You can find your channel URL in your YouTube settings
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="verifySubscription()">
+                    <i class="fas fa-check me-1"></i>
+                    Verify Subscription
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% endblock %}
