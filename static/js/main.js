@@ -1,47 +1,13 @@
 // Main JavaScript for AI Video Generator
 
 let currentVideoId = null;
-let videoSocket = null;
+let progressInterval = null;
 
 // Initialize when document is ready
 document.addEventListener('DOMContentLoaded', function() {
-    initializeSocketIO();
     initializeEventListeners();
     initializeTooltips();
 });
-
-// Socket.IO initialization
-function initializeSocketIO() {
-    videoSocket = io();
-    
-    videoSocket.on('connect', function() {
-        console.log('Connected to server');
-        showToast('Connected to server', 'success');
-    });
-    
-    videoSocket.on('disconnect', function() {
-        console.log('Disconnected from server');
-        showToast('Disconnected from server', 'warning');
-    });
-    
-    videoSocket.on('video_progress', function(data) {
-        if (data.video_id === currentVideoId) {
-            updateProgress(data.progress, data.message);
-        }
-    });
-    
-    videoSocket.on('video_complete', function(data) {
-        if (data.video_id === currentVideoId) {
-            completeGeneration(data);
-        }
-    });
-    
-    videoSocket.on('video_error', function(data) {
-        if (data.video_id === currentVideoId) {
-            showError(data.message);
-        }
-    });
-}
 
 // Initialize event listeners
 function initializeEventListeners() {
@@ -114,6 +80,7 @@ async function handleVideoGeneration(event) {
         if (response.ok) {
             currentVideoId = result.video_id;
             showProgress();
+            startProgressPolling();
             showToast(result.message, 'success');
         } else {
             throw new Error(result.error || 'Failed to start video generation');
@@ -192,6 +159,60 @@ async function verifySubscription() {
     }
 }
 
+// Start polling for progress updates
+function startProgressPolling() {
+    if (progressInterval) {
+        clearInterval(progressInterval);
+    }
+    
+    progressInterval = setInterval(async function() {
+        if (!currentVideoId) {
+            clearInterval(progressInterval);
+            return;
+        }
+        
+        try {
+            const response = await fetch(`/video_status/${currentVideoId}`);
+            const data = await response.json();
+            
+            if (response.ok) {
+                updateProgress(data.progress, getProgressMessage(data.progress, data.status));
+                
+                if (data.status === 'completed') {
+                    completeGeneration(data);
+                    clearInterval(progressInterval);
+                } else if (data.status === 'failed') {
+                    showError(data.error_message || 'Video generation failed');
+                    clearInterval(progressInterval);
+                }
+            }
+        } catch (error) {
+            console.error('Error checking video status:', error);
+        }
+    }, 2000); // Poll every 2 seconds
+}
+
+// Get progress message based on progress percentage
+function getProgressMessage(progress, status) {
+    if (status === 'completed') {
+        return 'Video generation complete!';
+    } else if (status === 'failed') {
+        return 'Video generation failed';
+    } else if (status === 'generating') {
+        if (progress <= 10) return 'Initializing AI model...';
+        else if (progress <= 20) return 'Processing text prompt...';
+        else if (progress <= 30) return 'Generating keyframes...';
+        else if (progress <= 40) return 'Creating motion sequences...';
+        else if (progress <= 50) return 'Rendering frame 1-25%...';
+        else if (progress <= 60) return 'Rendering frame 26-50%...';
+        else if (progress <= 75) return 'Rendering frame 51-75%...';
+        else if (progress <= 85) return 'Rendering frame 76-100%...';
+        else if (progress <= 95) return 'Post-processing effects...';
+        else return 'Finalizing video...';
+    }
+    return 'Starting video generation...';
+}
+
 // Update progress bar
 function updateProgress(progress, message) {
     const progressBar = document.getElementById('progressBar');
@@ -211,12 +232,15 @@ function updateProgress(progress, message) {
 
 // Complete video generation
 function completeGeneration(data) {
-    updateProgress(100, data.message);
+    updateProgress(100, 'Video generation complete!');
     
     setTimeout(() => {
         hideProgress();
         setFormLoading(false);
         showToast('Video generated successfully! Check your recent videos.', 'success');
+        
+        // Clear current video ID
+        currentVideoId = null;
         
         // Optionally refresh the page to show the new video
         setTimeout(() => {
@@ -277,6 +301,12 @@ function showError(message) {
     showToast(message, 'danger');
     hideProgress();
     setFormLoading(false);
+    
+    // Clear polling
+    if (progressInterval) {
+        clearInterval(progressInterval);
+    }
+    currentVideoId = null;
 }
 
 // Show toast notification

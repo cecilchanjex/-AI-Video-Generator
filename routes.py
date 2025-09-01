@@ -1,8 +1,7 @@
 import os
 import uuid
 from flask import render_template, request, jsonify, session, send_file, flash, redirect, url_for
-from flask_socketio import emit
-from app import app, db, socketio
+from app import app, db
 from models import User, Video
 from youtube_service import YouTubeService
 from video_service import VideoService
@@ -102,7 +101,7 @@ def generate_video():
         db.session.commit()
         
         # Start video generation in background
-        video_service.generate_video_async(video.id, socketio)
+        video_service.generate_video_async(video.id)
         
         return jsonify({
             'video_id': video.id,
@@ -161,11 +160,4 @@ def download_video(video_id):
         flash('Failed to download video', 'error')
         return redirect(url_for('index'))
 
-@socketio.on('connect')
-def handle_connect():
-    logging.info('Client connected')
-    emit('status', {'message': 'Connected to server'})
-
-@socketio.on('disconnect')
-def handle_disconnect():
-    logging.info('Client disconnected')
+# Removed Socket.IO handlers for simplified polling approach
